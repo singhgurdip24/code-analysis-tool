@@ -7,6 +7,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,6 +17,8 @@ import java.util.List;
 
 @Service
 public class TestGenerationService {
+
+    private static final Logger log = LoggerFactory.getLogger(TestGenerationService.class);
 
     private final ClaudeClient claudeClient;
     private final ObjectMapper objectMapper;
@@ -26,19 +30,25 @@ public class TestGenerationService {
 
     public GenerateTestsResponse generateTests(GenerateTestsRequest request) {
         long start = System.currentTimeMillis();
+        log.info("Starting test generation: className={}", request.className());
 
         String rawJson = sanitizeJson(claudeClient.complete(buildPrompt(request), 4096));
+        log.debug("Test generation response received: chars={}", rawJson.length());
 
         try {
             JsonNode root = objectMapper.readTree(rawJson);
-            return new GenerateTestsResponse(
+            GenerateTestsResponse result = new GenerateTestsResponse(
                     root.path("testClassName").asText(),
                     root.path("testCode").asText(),
                     objectMapper.convertValue(root.path("edgeCases"),
                             new TypeReference<List<String>>() {}),
                     System.currentTimeMillis() - start
             );
+            log.info("Test generation complete: className={}, edgeCases={}, durationMs={}",
+                    request.className(), result.edgeCases().size(), result.generationMs());
+            return result;
         } catch (JsonProcessingException e) {
+            log.error("Failed to parse test generation response: chars={}", rawJson.length(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Failed to parse test generation result", e);
         }

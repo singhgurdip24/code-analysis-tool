@@ -6,12 +6,16 @@ import com.example.codeanalysistool.dto.RefactorResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RefactorService {
+
+    private static final Logger log = LoggerFactory.getLogger(RefactorService.class);
 
     private final ClaudeClient claudeClient;
     private final ObjectMapper objectMapper;
@@ -23,17 +27,22 @@ public class RefactorService {
 
     public RefactorResponse refactor(RefactorRequest request) {
         long start = System.currentTimeMillis();
+        log.info("Starting refactor: language={}", request.language());
 
         String rawJson = sanitizeJson(claudeClient.complete(buildPrompt(request), 2048));
+        log.debug("Refactor response received: chars={}", rawJson.length());
 
         try {
             JsonNode root = objectMapper.readTree(rawJson);
-            return new RefactorResponse(
+            RefactorResponse result = new RefactorResponse(
                     root.path("refactoredCode").asText(),
                     root.path("explanation").asText(),
                     System.currentTimeMillis() - start
             );
+            log.info("Refactor complete: language={}, durationMs={}", request.language(), result.refactorMs());
+            return result;
         } catch (JsonProcessingException e) {
+            log.error("Failed to parse refactor response: chars={}", rawJson.length(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Failed to parse refactor result", e);
         }

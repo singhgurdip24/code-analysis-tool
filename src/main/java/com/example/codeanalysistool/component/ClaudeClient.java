@@ -1,5 +1,7 @@
 package com.example.codeanalysistool.component;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -14,6 +16,8 @@ import java.util.Map;
 
 @Component
 public class ClaudeClient {
+
+    private static final Logger log = LoggerFactory.getLogger(ClaudeClient.class);
 
     private final RestClient restClient;
 
@@ -38,6 +42,9 @@ public class ClaudeClient {
     }
 
     public String complete(String prompt, int maxTokens) {
+        log.debug("Calling Claude API: model={}, maxTokens={}, promptChars={}", model, maxTokens, prompt.length());
+        long start = System.currentTimeMillis();
+
         Map<String, Object> body = Map.of(
                 "model", model,
                 "max_tokens", maxTokens,
@@ -54,13 +61,18 @@ public class ClaudeClient {
                 .body(Map.class);
 
         String stopReason = (String) response.get("stop_reason");
+        log.debug("Claude responded in {}ms: stopReason={}", System.currentTimeMillis() - start, stopReason);
+
         if ("max_tokens".equals(stopReason)) {
+            log.warn("Claude response truncated: model={}, maxTokens={}, promptChars={}", model, maxTokens, prompt.length());
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Claude response was truncated (max_tokens=" + maxTokens + " reached). Increase the token limit for this call.");
         }
 
         List<?> content = (List<?>) response.get("content");
         Map<?, ?> firstBlock = (Map<?, ?>) content.get(0);
-        return (String) firstBlock.get("text");
+        String text = (String) firstBlock.get("text");
+        log.debug("Claude response received: responseChars={}", text.length());
+        return text;
     }
 }

@@ -1,6 +1,8 @@
 package com.example.codeanalysistool.service;
 
 import com.example.codeanalysistool.dto.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -10,6 +12,8 @@ import java.util.concurrent.Executor;
 
 @Service
 public class FullReviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(FullReviewService.class);
 
     private final CodeAnalysisService analysisService;
     private final RefactorService refactorService;
@@ -29,10 +33,12 @@ public class FullReviewService {
 
     public FullReviewResponse fullReview(FullReviewRequest request) {
         long start = System.currentTimeMillis();
+        log.info("Starting full review: language={}, className={}", request.language(), request.className());
 
         AnalysisResponse analysis = analysisService.analyze(
                 new AnalyzeRequest(request.code(), request.language(), request.context())
         );
+        log.debug("Analysis phase complete, dispatching refactor and test generation in parallel");
 
         CompletableFuture<RefactorResponse> refactorFuture = CompletableFuture.supplyAsync(() ->
                 refactorService.refactor(
@@ -50,7 +56,7 @@ public class FullReviewService {
             RefactorResponse refactor = refactorFuture.get();
             GenerateTestsResponse tests = testsFuture.get();
 
-            return new FullReviewResponse(
+            FullReviewResponse response = new FullReviewResponse(
                     new FullReviewResponse.Analysis(
                             analysis.summary(),
                             analysis.issues(),
@@ -68,6 +74,9 @@ public class FullReviewService {
                     ),
                     System.currentTimeMillis() - start
             );
+            log.info("Full review complete: language={}, className={}, durationMs={}",
+                    request.language(), request.className(), response.totalMs());
+            return response;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Full review interrupted", e);

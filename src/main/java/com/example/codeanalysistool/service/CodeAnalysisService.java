@@ -31,17 +31,17 @@ public class CodeAnalysisService {
     public AnalysisResponse analyze(AnalyzeRequest request) {
         long start = System.currentTimeMillis();
 
+        logger.info("Starting code analysis: language={}", request.language());
         String prompt = buildPrompt(request);
         String rawJson = claudeClient.complete(prompt, 2048);
-        logger.info("Raw response from ClaudeClient: {}", rawJson); // Log the raw response
+        logger.debug("Raw response received: chars={}", rawJson.length());
         rawJson = rawJson.replaceAll("```", "").trim();
-        // Remove "json" prefix and sanitize the response
         if (rawJson.startsWith("json")) {
             rawJson = rawJson.substring(4).trim();
         }
         try {
             JsonNode root = objectMapper.readTree(rawJson);
-            return new AnalysisResponse(
+            AnalysisResponse result = new AnalysisResponse(
                     root.path("summary").asText(),
                     objectMapper.convertValue(root.path("issues"),
                             new TypeReference<List<AnalysisResponse.Issue>>() {}),
@@ -50,11 +50,13 @@ public class CodeAnalysisService {
                     root.path("correctedCode").asText(),
                     System.currentTimeMillis() - start
             );
+            logger.info("Code analysis complete: language={}, issues={}, durationMs={}",
+                    request.language(), result.issues().size(), result.analysisMs());
+            return result;
         } catch (JsonProcessingException e) {
-            logger.error("Failed to parse JSON response: {}", rawJson, e);
+            logger.error("Failed to parse analysis response: chars={}", rawJson.length(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Failed to parse analysis result", e);
-
         }
     }
 
