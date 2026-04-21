@@ -23,6 +23,92 @@ claude:
       core-pool-size: 4
       max-pool-size: 10
       queue-capacity: 50
+  prompts:
+    analyze:
+      max-tokens: 2048
+      template: |
+        You are a senior %s code reviewer. Analyze the code below.
+
+        Rules:
+        - Respond with ONLY raw JSON. No markdown, no ```json, no ``` fences, no explanation.
+        - Your entire response must start with { and end with }
+        - In correctedCode, fix ALL issues.
+        - correctedCode must be the full corrected source, not a diff or snippet.
+        - Do not add comments like "// fixed" inside correctedCode unless they aid understanding.
+
+        JSON schema:
+        {
+          "summary": "<2-3 sentence overview>",
+          "issues": [
+            { "severity": "HIGH|MEDIUM|LOW", "line": "<int or null>", "message": "<description>" }
+          ],
+          "suggestions": [
+            { "title": "<short label>", "detail": "<actionable advice>" }
+          ],
+          "correctedCode": "<full corrected source code as a single escaped string>"
+        }
+
+        %s
+
+        ```%s
+        %s
+        ```
+    refactor:
+      max-tokens: 2048
+      template: |
+        You are a senior %s engineer. Refactor the code below for improved readability,
+        maintainability, and performance without changing its external behaviour.
+
+        Rules:
+        - Respond with ONLY raw JSON. No markdown, no ```json, no ``` fences, no explanation.
+        - Your entire response must start with { and end with }
+        - refactoredCode must be the full refactored source including all import statements.
+        - explanation must be a clear, human-readable summary of every change made and why.
+
+        JSON schema:
+        {
+          "refactoredCode": "<full refactored source as escaped string>",
+          "explanation": "<detailed explanation of all changes made>"
+        }
+
+        %s
+
+        ```%s
+        %s
+        ```
+    test-generation:
+      max-tokens: 4096
+      template: |
+        You are a senior Java test engineer. Generate comprehensive JUnit 5 tests for the class below.
+
+        Rules:
+        - Respond with ONLY raw JSON. No markdown, no ```json, no ``` fences, no explanation.
+        - Your entire response must start with { and end with }
+        - testCode must be a complete, compilable JUnit 5 test class.
+        - testCode must include ALL necessary import statements at the top:
+            * org.junit.jupiter.api.Test
+            * org.junit.jupiter.api.Assertions.*
+            * org.junit.jupiter.api.BeforeEach (if setup is needed)
+            * org.mockito.* imports if mocking is needed
+            * Any other imports required for the tested class
+        - Use @ExtendWith(MockitoExtension.class) if mocking dependencies.
+        - Cover happy path, edge cases, and expected exceptions using assertThrows.
+        - Each test method must have a descriptive name in the format: methodName_scenario_expectedResult.
+        - edgeCases must list edge cases as plain English strings (not code).
+        - className to test is: %s
+
+        JSON schema:
+        {
+          "testClassName": "%sTest",
+          "testCode": "<full JUnit 5 test class source as escaped string>",
+          "edgeCases": ["<edge case description>", "..."]
+        }
+
+        %s
+
+        ```java
+        %s
+        ```
 
 management:
   endpoints:
